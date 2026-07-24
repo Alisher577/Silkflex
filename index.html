@@ -1583,29 +1583,37 @@ async function openDealModal(idx = -1) {
     chevron.style.transform = '';
   }
   updateVarBadge();
-  // Для менеджера — только переменные расходы доступны для редактирования
-  const isAdmin = currentRole === 'admin';
+  // Для менеджера при РЕДАКТИРОВАНИИ — только переменные расходы
+  // При создании новой сделки — все поля доступны
+  const isAdmin   = currentRole === 'admin';
+  const isEditing = idx >= 0;
+  const lockFields = !isAdmin && isEditing;
+
   const lockStyle = 'background:var(--surface2);color:var(--text2);pointer-events:none;opacity:0.7';
   ['m-date','m-client','m-product','m-qty','m-cost-per-kg','m-price-per-kg','m-cost','m-price'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
-    if (!isAdmin) {
+    if (lockFields) {
       el.setAttribute('style', (el.getAttribute('style')||'') + ';' + lockStyle);
       el.disabled = true;
     } else {
       el.disabled = false;
-      el.removeAttribute('readonly');
+      el.style.background = '';
+      el.style.color = '';
+      el.style.pointerEvents = '';
+      el.style.opacity = '';
     }
   });
-  document.getElementById('m-note').disabled = !isAdmin;
-  if (!isAdmin) {
-    document.getElementById('modal-title').textContent = idx >= 0 ? 'Редактировать расходы по сделке' : 'Новая сделка';
+  document.getElementById('m-note').disabled = lockFields;
+
+  if (lockFields) {
+    document.getElementById('modal-title').textContent = 'Редактировать расходы по сделке';
   }
 
   const hint = document.getElementById('mv-manager-hint');
-  if (hint) hint.style.display = isAdmin ? 'none' : 'block';
-  // Для менеджера автоматически раскрываем блок расходов
-  if (!isAdmin) {
+  if (hint) hint.style.display = lockFields ? 'block' : 'none';
+  // Для менеджера при редактировании автоматически раскрываем блок расходов
+  if (lockFields) {
     document.getElementById('mv-body').style.display = 'block';
     document.getElementById('mv-chevron').style.transform = 'rotate(180deg)';
   }
@@ -2292,7 +2300,5 @@ async function changePinPrompt(role) {
 // Показываем экран входа
 document.getElementById('login-overlay').style.display = 'flex';
 </script>
-</body>
-</html>
 </body>
 </html>
