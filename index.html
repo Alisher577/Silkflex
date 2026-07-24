@@ -224,10 +224,6 @@
     .header { padding: 0 12px; }
     .main { padding: 16px 12px; }
   }
-
-  /* SYNC STATUS */
-  .sync-status { font-size: 11px; color: var(--text3); padding: 4px 8px; background: var(--surface2); border-radius: var(--radius-sm); }
-  .sync-status.active { color: var(--green); background: var(--green-bg); }
 </style>
 </head>
 <body>
@@ -282,11 +278,11 @@
   <div class="header-logo">Бонус<span>трекер</span></div>
   <nav class="header-nav" id="header-nav">
     <button class="nav-btn active" onclick="showPage('page-deals')">Продажи</button>
-    <button class="nav-btn admin-only" id="nav-fixed" onclick="showPage('page-fixed')">Расходы</button>
+    <button class="nav-btn" id="nav-reports" onclick="showPage('page-reports')">Отчёты</button>
+    <button class="nav-btn" id="nav-fixed" onclick="showPage('page-fixed')">Расходы</button>
     <button class="nav-btn admin-only" id="nav-settings" onclick="showPage('page-settings')">Настройки</button>
   </nav>
   <div style="display:flex;align-items:center;gap:8px;margin-left:12px;">
-    <div class="sync-status" id="sync-status">🔄 синхро</div>
     <span class="role-badge" id="role-badge"></span>
     <button class="logout-btn" onclick="logout()">Выйти</button>
   </div>
@@ -302,6 +298,7 @@
 
     <div class="stat-grid" id="summary-stats">
       <div class="stat"><div class="stat-label">Продаж за месяц</div><div class="stat-value blue" id="st-count">0</div></div>
+      <div class="stat"><div class="stat-label">Выручка (поступления)</div><div class="stat-value" id="st-revenue">0</div></div>
       <div class="stat"><div class="stat-label">Бонус команде</div><div class="stat-value green" id="st-bonus">0</div></div>
       <div class="stat admin-only" id="stat-inv"><div class="stat-label">Возврат инвестиций</div><div class="stat-value amber" id="st-inv">0</div></div>
       <div class="stat admin-only" id="stat-co"><div class="stat-label">Доход компании</div><div class="stat-value" id="st-co">0</div></div>
@@ -325,9 +322,11 @@
             <tr>
               <th>Дата</th>
               <th>Клиент / товар</th>
-              <th class="td-num">Цена продажи</th>
-              <th class="td-num">Себестоимость</th>
-              <th class="td-num">Маржа</th>
+              <th class="td-num">Кол-во (кг)</th>
+              <th class="td-num">Цена/кг</th>
+              <th class="td-num">Выручка</th>
+              <th class="td-num">Себест.</th>
+              <th class="td-num">Наценка</th>
               <th class="td-num">Бонус команде</th>
               <th>Статус</th>
               <th class="td-actions"></th>
@@ -340,6 +339,68 @@
         <div class="empty-icon">📋</div>
         <div class="empty-text">Сделок за этот месяц нет.<br>Нажмите «+ Добавить сделку».</div>
       </div>
+    </div>
+  </div>
+
+  <!-- СТРАНИЦА: ОТЧЁТЫ -->
+  <div id="page-reports" class="page">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <div style="font-size:16px;font-weight:600;color:var(--text)">Отчёты</div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <label style="font-size:12px;color:var(--text2)">Период:</label>
+        <select id="rep-period" onchange="renderReportsPage()" style="border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:13px;background:var(--surface);color:var(--text)">
+          <option value="3">Последние 3 месяца</option>
+          <option value="6" selected>Последние 6 месяцев</option>
+          <option value="12">Последние 12 месяцев</option>
+          <option value="all">Всё время (с сентября 2025)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="stat-grid" id="rep-summary-stats">
+      <div class="stat"><div class="stat-label">Сделок за период</div><div class="stat-value blue" id="rep-deals-count">—</div></div>
+      <div class="stat"><div class="stat-label">Выручка</div><div class="stat-value" id="rep-revenue">—</div></div>
+      <div class="stat"><div class="stat-label">Бонус команде</div><div class="stat-value green" id="rep-bonus">—</div></div>
+      <div class="stat admin-only"><div class="stat-label">Возвращено инвестиций</div><div class="stat-value amber" id="rep-inv">—</div></div>
+      <div class="stat admin-only"><div class="stat-label">Остаток инвестиций</div><div class="stat-value" id="rep-inv-remain" style="color:var(--red)">—</div></div>
+      <div class="stat admin-only"><div class="stat-label">Возвращено %</div><div class="stat-value" id="rep-inv-pct">—</div></div>
+    </div>
+
+    <div class="card admin-only">
+      <div class="card-title">1. Динамика возврата инвестиций</div>
+      <div style="position:relative;height:260px;"><canvas id="chart-invest"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">2. Бонусы по сотрудникам — помесячно</div>
+      <div style="position:relative;height:260px;"><canvas id="chart-bonuses"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">3. План vs Факт — количество сделок по месяцам</div>
+      <div style="position:relative;height:260px;"><canvas id="chart-plan-fact"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">4. Топ-10 сделок по марже за период</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>Дата</th><th>Клиент / товар</th><th class="td-num">Цена продажи</th>
+            <th class="td-num">Маржа</th><th class="td-num">Наценка</th><th class="td-num">Бонус команде</th>
+          </tr></thead>
+          <tbody id="rep-top-deals-tbody"></tbody>
+        </table>
+      </div>
+      <div id="rep-top-empty" class="empty" style="display:none">
+        <div class="empty-icon">📊</div>
+        <div class="empty-text">Нет сделок за выбранный период.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">5. Итоги по сотрудникам за период</div>
+      <div class="team-grid" id="rep-team-totals"></div>
     </div>
   </div>
 
@@ -383,7 +444,7 @@
           <div style="font-size:20px;font-weight:700;color:var(--text)" id="fx-total">—</div>
         </div>
         <div style="display:flex;gap:8px;">
-          <button class="btn" onclick="openCloseMonth()">Закрыть месяц →</button>
+          <button class="btn admin-only" onclick="openCloseMonth()">Закрыть месяц →</button>
           <button class="btn btn-primary" onclick="saveFixed()">Сохранить расходы</button>
         </div>
       </div>
@@ -401,6 +462,11 @@
       </div>
       <div class="form-row cols-3">
         <div class="fg"><label>Уже возвращено вручную (сум)</label><input type="text" inputmode="numeric" id="s-returned-manual" placeholder="0"></div>
+        <div class="fg">
+          <label>% резерва на постоянные расходы</label>
+          <input type="number" id="s-reserve-pct" value="15" min="1" max="50">
+          <span style="font-size:11px;color:var(--text2);margin-top:3px;display:block">Резервируется с каждой сделки. Остаток после покрытия расходов возвращается в бонус.</span>
+        </div>
       </div>
     </div>
 
@@ -417,6 +483,51 @@
     <div class="btn-group">
       <button class="btn btn-primary" onclick="saveSettings()">Сохранить настройки</button>
       <button class="btn btn-danger" onclick="clearAllData()">Очистить все данные</button>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-title">Список товаров (для быстрого ввода сделок)</div>
+      <div style="font-size:12px;color:var(--text3);margin-bottom:12px">При добавлении сделки сотрудник выбирает товар из списка — себестоимость подставляется автоматически.</div>
+      <div style="margin-bottom:10px">
+        <button class="btn" onclick="loadSilkflexProducts()" style="font-size:12px">📦 Загрузить стандартный прайс SilkFlex (40 позиций)</button>
+      </div>
+      <div id="products-list" style="margin-bottom:12px"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+        <div class="fg" style="flex:2;min-width:160px">
+          <label style="font-size:12px">Название товара</label>
+          <input type="text" id="new-product-name" placeholder="Напр.: WoodFlex Primer W8010">
+        </div>
+        <div class="fg" style="flex:1;min-width:120px">
+          <label style="font-size:12px">Себестоимость (сум)</label>
+          <input type="text" inputmode="numeric" id="new-product-cost" placeholder="25 000 000" oninput="fmtInputLive(this)">
+        </div>
+        <button class="btn btn-primary" onclick="addProduct()" style="margin-bottom:0;height:38px">+ Добавить</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-title">Telegram уведомления</div>
+      <div style="font-size:12px;color:var(--text3);margin-bottom:12px">При каждой новой сделке в Telegram придёт уведомление с деталями.</div>
+      <div class="form-row cols-1" style="margin-bottom:8px">
+        <div class="fg">
+          <label>Токен бота</label>
+          <input type="text" id="s-tg-token" placeholder="7123456789:AAF..." style="font-family:monospace;font-size:12px">
+        </div>
+      </div>
+      <div class="form-row cols-1" style="margin-bottom:12px">
+        <div class="fg">
+          <label>Chat ID (куда слать уведомления)</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input type="text" id="s-tg-chatid" placeholder="123456789" style="flex:1;font-family:monospace;font-size:12px">
+            <button class="btn" onclick="fetchAndSaveChatId()" style="white-space:nowrap;height:38px">Получить автоматически</button>
+          </div>
+          <span style="font-size:11px;color:var(--text3);margin-top:4px;display:block">Напишите боту любое сообщение, затем нажмите кнопку выше</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-primary" onclick="saveTelegramSettings()">Сохранить</button>
+        <button class="btn" onclick="testTelegramNotification()">📨 Отправить тест</button>
+      </div>
     </div>
 
     <div class="card" style="margin-top:16px">
@@ -446,11 +557,42 @@
 
     <div class="form-row cols-2">
       <div class="fg"><label>Дата сделки</label><input type="date" id="m-date"></div>
-      <div class="fg"><label>Клиент / наименование товара</label><input type="text" id="m-client" placeholder="Напр.: ООО Стройком — SilkFlex 10L"></div>
+      <div class="fg"><label>Клиент</label><input type="text" id="m-client" placeholder="Напр.: ООО Стройком"></div>
     </div>
-    <div class="form-row cols-2">
-      <div class="fg"><label>Закупочная стоимость (сум)</label><input type="text" inputmode="numeric" id="m-cost" placeholder="1 000 000" oninput="fmtInputLive(this,calcModal)"></div>
-      <div class="fg"><label>Фактическая цена продажи (сум)</label><input type="text" inputmode="numeric" id="m-price" placeholder="1 400 000" oninput="fmtInputLive(this,calcModal)"></div>
+
+    <!-- ВЫБОР ТОВАРА -->
+    <div class="fg" style="margin-bottom:12px">
+      <label>Товар <span style="font-size:11px;color:var(--text3);font-weight:400">(выберите для автозаполнения себестоимости)</span></label>
+      <select id="m-product" onchange="onProductSelect()" style="width:100%;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 12px;font-size:14px;background:var(--surface);color:var(--text);margin-top:4px">
+        <option value="">— Выбрать товар из списка —</option>
+      </select>
+      <input type="hidden" id="m-product-name" value="">
+    </div>
+
+    <div class="form-row cols-3">
+      <div class="fg">
+        <label>Количество (кг)</label>
+        <input type="text" inputmode="numeric" id="m-qty" placeholder="100" oninput="fmtInputLive(this,calcQty)">
+      </div>
+      <div class="fg">
+        <label>Себестоимость за кг (сум)</label>
+        <input type="text" inputmode="numeric" id="m-cost-per-kg" placeholder="42 075" oninput="fmtInputLive(this,calcQty)">
+      </div>
+      <div class="fg">
+        <label>Цена продажи за кг (сум)</label>
+        <input type="text" inputmode="numeric" id="m-price-per-kg" placeholder="55 000" oninput="fmtInputLive(this,calcQty)">
+      </div>
+    </div>
+
+    <div class="form-row cols-2" style="margin-top:-4px">
+      <div class="fg">
+        <label style="color:var(--text2)">Себестоимость итого (сум)</label>
+        <input type="text" inputmode="numeric" id="m-cost" placeholder="0" oninput="fmtInputLive(this,calcModal)" style="background:var(--surface2)">
+      </div>
+      <div class="fg">
+        <label style="color:var(--text2)">Цена продажи итого (сум)</label>
+        <input type="text" inputmode="numeric" id="m-price" placeholder="0" oninput="fmtInputLive(this,calcModal)" style="background:var(--surface2)">
+      </div>
     </div>
 
     <!-- ПЕРЕМЕННЫЕ РАСХОДЫ — раскрываемый блок -->
@@ -463,7 +605,10 @@
         <span id="mv-chevron" style="font-size:16px;color:var(--text2);transition:transform 0.2s">▼</span>
       </button>
       <div id="mv-body" style="display:none;padding:14px;border-top:1px solid var(--border);">
-        <div style="font-size:12px;color:var(--text3);margin-bottom:12px">Вносите только фактические расходы по этой сделке. Нулевые поля можно оставить пустыми.</div>
+        <div style="font-size:12px;color:var(--text3);margin-bottom:8px">Вносите только фактические расходы по этой сделке. Нулевые поля можно оставить пустыми.</div>
+        <div id="mv-manager-hint" style="display:none;font-size:12px;background:var(--blue-bg);color:var(--blue-text);border-radius:var(--radius-sm);padding:8px 12px;margin-bottom:12px">
+          ✏︎ Вы можете редактировать только переменные расходы по этой сделке.
+        </div>
         <div class="form-row cols-2">
           <div class="fg"><label>🚚 Доставка товара клиенту</label><input type="text" inputmode="numeric" id="mv1" placeholder="0" oninput="fmtInputLive(this,calcModal);updateVarBadge()"></div>
           <div class="fg"><label>⛽ Топливо / выезд к клиенту</label><input type="text" inputmode="numeric" id="mv2" placeholder="0" oninput="fmtInputLive(this,calcModal);updateVarBadge()"></div>
@@ -530,6 +675,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <script>
 // ─── SUPABASE ─────────────────────────────────────────────────────────────────
 const SUPABASE_URL = 'https://qghjvgwebafnshkttfbc.supabase.co';
@@ -541,12 +687,11 @@ const MONTHS = ['Январь','Февраль','Март','Апрель','Ма�
 let currentYear  = 2025;
 let currentMonth = 8;
 
-const DEFAULT_SETTINGS = { invest:350000000, invPct:30, returnedManual:0, taxRate:15, pDir:20, pMgr:40, pTech:40 };
+const DEFAULT_SETTINGS = { invest:350000000, invPct:30, returnedManual:0, taxRate:15, reservePct:15, pDir:20, pMgr:40, pTech:40, tgToken:'', tgChatId:'' };
 const DEFAULT_FIXED    = { deals:10, items:[3000000,500000,300000,5000000,1500000,1000000,200000,500000,100000,400000,100000,200000] };
 
 // Кэш для скорости
 const _cache = {};
-const _subscriptions = {};
 
 // ─── НАСТРОЙКИ ────────────────────────────────────────────
 async function loadSettings() {
@@ -639,7 +784,265 @@ async function totalReturnedFromDeals() {
     return total;
   } catch(e) { return 0; }
 }
-// ─── ФОРМАТИРОВАНИЕ ───────────────────────────────────────────────────────────
+// ─── TELEGRAM УВЕДОМЛЕНИЯ ─────────────────────────────────────────────────────
+async function sendTelegramNotification(deal, r, settings) {
+  const token  = (settings.tgToken  || '').trim();
+  const chatId = (settings.tgChatId || '').trim();
+  if (!token || !chatId) return; // не настроено
+
+  const monthName = MONTHS[currentMonth] + ' ' + currentYear;
+  const markup    = r.actualMarginPct.toFixed(1);
+  const superTag  = r.hasSuperMargin ? '✨ Сверхмаржа!' : '';
+  const bonusLine = `💵 Предв. бонус команде: <b>${fmt(r.teamTotal)} сум</b>`;
+
+  const text = [
+    `🎯 <b>Новая сделка — SilkFlex</b>`,
+    ``,
+    deal.productName ? `📦 <b>Товар:</b> ${deal.productName}` : '',
+    deal.client      ? `👤 <b>Клиент:</b> ${deal.client}`     : '',
+    deal.qty         ? `⚖️ <b>Количество:</b> ${fmt(deal.qty)} кг` : '',
+    `💰 <b>Выручка:</b> ${fmt(deal.price)} сум`,
+    deal.pricePerKg  ? `📌 <b>Цена за кг:</b> ${fmt(deal.pricePerKg)} сум` : '',
+    `📈 <b>Наценка:</b> ${markup}% ${superTag}`,
+    bonusLine,
+    ``,
+    `📅 ${monthName}`,
+  ].filter(Boolean).join('\n');
+
+  try {
+    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' })
+    });
+  } catch(e) {
+    console.warn('Telegram notification failed:', e.message);
+  }
+}
+
+async function getTelegramChatId(token) {
+  try {
+    const res  = await fetch(`https://api.telegram.org/bot${token}/getUpdates`);
+    const data = await res.json();
+    const upd  = data.result;
+    if (!upd || upd.length === 0) return null;
+    return upd[upd.length - 1].message?.chat?.id || null;
+  } catch(e) { return null; }
+}
+
+async function fetchAndSaveChatId() {
+  const token = document.getElementById('s-tg-token').value.trim();
+  if (!token) { showToast('Сначала введите токен бота'); return; }
+  showLoading('⏳ Получаем Chat ID...');
+  const chatId = await getTelegramChatId(token);
+  hideLoading();
+  if (!chatId) {
+    showToast('❌ Не удалось получить Chat ID. Напишите боту любое сообщение и попробуйте снова.');
+    return;
+  }
+  document.getElementById('s-tg-chatid').value = chatId;
+  showToast('✓ Chat ID получен: ' + chatId);
+}
+
+async function testTelegramNotification() {
+  const token  = document.getElementById('s-tg-token').value.trim();
+  const chatId = document.getElementById('s-tg-chatid').value.trim();
+  if (!token || !chatId) { showToast('Укажите токен и Chat ID'); return; }
+  showLoading('⏳ Отправляем тест...');
+  try {
+    const res  = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text: '✅ SilkFlex Бонус Трекер подключён!\n\nВы будете получать уведомления о новых сделках.', parse_mode: 'HTML' })
+    });
+    const data = await res.json();
+    hideLoading();
+    if (data.ok) showToast('✓ Тестовое сообщение отправлено!');
+    else showToast('❌ Ошибка: ' + data.description);
+  } catch(e) {
+    hideLoading();
+    showToast('❌ Ошибка подключения');
+  }
+}
+const SILKFLEX_PRODUCTS = [
+  { name: 'Silkflex Glass Table Glue',              cost: 62475   },
+  { name: 'Silkond 35',                              cost: 21930   },
+  { name: 'Elastol White MC',                        cost: 48450   },
+  { name: 'Elastol Clear MC',                        cost: 48450   },
+  { name: 'Silkflex Pigment Orange APO',             cost: 174675  },
+  { name: 'Silkflex Pigment Golden Yellow APG',      cost: 178500  },
+  { name: 'Silkflex Pigment Sky Blue APS',           cost: 201450  },
+  { name: 'Silkflex Pigment Navy Blue APNB',         cost: 142800  },
+  { name: 'Silkflex Pigment Chilli Red APCR',        cost: 230138  },
+  { name: 'Silkflex Pigment Royal Blue APRB',        cost: 206550  },
+  { name: 'Silkflex Pigment Rose Red APRR',          cost: 206550  },
+  { name: 'Silkflex Pigment Violet APV',             cost: 513825  },
+  { name: 'Silkflex Pigment Black RL',               cost: 79050   },
+  { name: 'Silkflex Crosslinker',                    cost: 684675  },
+  { name: 'Woodflex WB8029SB Sanding Sealer',        cost: 42075   },
+  { name: 'Woodflex WB0748PT NGR Sanding Sealer',    cost: 42075   },
+  { name: 'Woodflex WB0748PT NGR Surfacer',          cost: 43350   },
+  { name: 'Woodflex WB3425B Matt 10%',               cost: 43350   },
+  { name: 'Silkflex W8315N Satin Clear 30%',         cost: 42075   },
+  { name: 'Silkflex WB6425B Crack Clear Base',       cost: 40800   },
+  { name: 'Silkflex WB6458B Crack Clear',            cost: 51638   },
+  { name: 'Silkflex WB8745T MDF Sealer White',       cost: 42075   },
+  { name: 'Silkflex W8113SB Satin EX 30%',           cost: 51638   },
+  { name: 'Silkflex W8460SB Satin White 30%',        cost: 45263   },
+  { name: 'Silkflex Wood Glue',                      cost: 35700   },
+  { name: 'Silkflex WB6767G CN Glaze',               cost: 42075   },
+  { name: 'Silkflex WB8060R Reducer',                cost: 26775   },
+  { name: 'Silkflex Triklex Metal Primer (S)',        cost: 65455   },
+  { name: 'Silkflex Triklex Primer',                 cost: 39520   },
+  { name: 'Silkflex Triklex Matt White',             cost: 58045   },
+  { name: 'Silkflex Triklex Silk White',             cost: 58045   },
+  { name: 'Silkflex Triklex Gloss White',            cost: 58045   },
+  { name: 'Woodflex W8018H Part B',                  cost: 508820  },
+  { name: 'Woodflex L19 A2 EX Black',                cost: 77138   },
+  { name: 'Woodflex L19 A57 EX Yellow',              cost: 909075  },
+  { name: 'Woodflex L19 A58 EX Red',                 cost: 708263  },
+  { name: 'Woodflex UCS9758 KS Brown',               cost: 163200  },
+  { name: 'Woodflex UCS9764 KS Yellow',              cost: 163200  },
+  { name: 'Woodflex UCS9763 KP Red',                 cost: 174675  },
+  { name: 'Woodflex UCS9764 KS Black',               cost: 163200  },
+];
+
+async function loadSilkflexProducts() {
+  if (!confirm('Загрузить стандартный прайс SilkFlex (40 позиций)?\n\nСуществующий список будет заменён.')) return;
+  await saveProducts([...SILKFLEX_PRODUCTS]);
+  await renderProductsList();
+  await fillProductDropdown();
+  showToast('✓ Загружено 40 товаров из прайса SilkFlex');
+}
+
+// ─── ТОВАРЫ ───────────────────────────────────────────────────────────────────
+async function loadProducts() {
+  if (_cache.products) return _cache.products;
+  try {
+    const { data } = await db.from('settings').select('value').eq('key','products').single();
+    _cache.products = data?.value || [];
+  } catch(e) { _cache.products = []; }
+  // Автозагрузка прайса если список пустой (первый запуск)
+  if (_cache.products.length === 0) {
+    _cache.products = [...SILKFLEX_PRODUCTS];
+    await db.from('settings').upsert({ key:'products', value: _cache.products });
+  }
+  return _cache.products;
+}
+async function saveProducts(list) {
+  _cache.products = list;
+  await db.from('settings').upsert({ key:'products', value: list });
+}
+
+async function renderProductsList() {
+  const products = await loadProducts();
+  const el = document.getElementById('products-list');
+  if (!el) return;
+  if (products.length === 0) {
+    el.innerHTML = '<div style="font-size:13px;color:var(--text3);padding:8px 0">Список пуст. Добавьте товары ниже.</div>';
+    return;
+  }
+  el.innerHTML = products.map((p, i) => `
+    <div style="display:flex;align-items:center;padding:6px 10px;border-radius:var(--radius-sm);background:var(--surface2);margin-bottom:5px;gap:8px" id="prod-row-${i}">
+      <span style="font-size:13px;font-weight:500;color:var(--text);flex:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</span>
+      <div id="prod-view-${i}" style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+        <span style="font-size:13px;color:var(--text2);min-width:110px;text-align:right">${fmt(p.cost)} сум/кг</span>
+        ${currentRole === 'admin' ? `<button class="btn btn-sm" onclick="editProduct(${i})" style="margin:0;padding:4px 8px">✏︎</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteProduct(${i})" style="margin:0;padding:4px 8px">✕</button>` : ''}
+      </div>
+      <div id="prod-edit-${i}" style="display:none;align-items:center;gap:6px;flex-shrink:0">
+        <input type="text" inputmode="numeric" id="prod-cost-${i}" value="${p.cost}"
+          style="width:130px;text-align:right;padding:4px 8px;border:1px solid var(--blue);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text)"
+          oninput="fmtInputLive(this)"
+          onkeydown="if(event.key==='Enter')saveProductCost(${i});if(event.key==='Escape')cancelEditProduct(${i})">
+        <span style="font-size:12px;color:var(--text3)">сум/кг</span>
+        <button class="btn btn-sm btn-primary" onclick="saveProductCost(${i})" style="margin:0;padding:4px 10px">✓</button>
+        <button class="btn btn-sm" onclick="cancelEditProduct(${i})" style="margin:0;padding:4px 8px">✕</button>
+      </div>
+    </div>`).join('');
+}
+
+function editProduct(i) {
+  document.getElementById('prod-view-' + i).style.display = 'none';
+  const editEl = document.getElementById('prod-edit-' + i);
+  editEl.style.display = 'flex';
+  document.getElementById('prod-cost-' + i).focus();
+  document.getElementById('prod-cost-' + i).select();
+}
+
+function cancelEditProduct(i) {
+  document.getElementById('prod-view-' + i).style.display = 'flex';
+  document.getElementById('prod-edit-' + i).style.display = 'none';
+}
+
+async function saveProductCost(i) {
+  const newCost = getNum('prod-cost-' + i);
+  if (!newCost) { showToast('Укажите себестоимость'); return; }
+  const products = await loadProducts();
+  products[i].cost = newCost;
+  await saveProducts(products);
+  await renderProductsList();
+  await fillProductDropdown();
+  showToast('Себестоимость обновлена ✓');
+}
+
+async function addProduct() {
+  const name = document.getElementById('new-product-name').value.trim();
+  const cost = getNum('new-product-cost');
+  if (!name) { showToast('Укажите название товара'); return; }
+  if (!cost)  { showToast('Укажите себестоимость');  return; }
+  const products = await loadProducts();
+  products.push({ name, cost });
+  await saveProducts(products);
+  document.getElementById('new-product-name').value = '';
+  document.getElementById('new-product-cost').value = '';
+  await renderProductsList();
+  await fillProductDropdown();
+  showToast('Товар добавлен ✓');
+}
+
+async function deleteProduct(idx) {
+  if (!confirm('Удалить товар из списка?')) return;
+  const products = await loadProducts();
+  products.splice(idx, 1);
+  await saveProducts(products);
+  await renderProductsList();
+  await fillProductDropdown();
+  showToast('Товар удалён');
+}
+
+async function fillProductDropdown() {
+  const sel = document.getElementById('m-product');
+  if (!sel) return;
+  const products = await loadProducts();
+  const current = sel.value;
+  sel.innerHTML = '<option value="">— Выбрать товар из списка —</option>' +
+    products.map((p, i) =>
+      `<option value="${i}" ${current==i?'selected':''}>${p.name} — ${fmt(p.cost)} сум</option>`
+    ).join('');
+}
+
+function onProductSelect() {
+  const sel = document.getElementById('m-product');
+  const idx = sel.value;
+  if (idx === '') return;
+  const products = _cache.products || [];
+  const p = products[parseInt(idx)];
+  if (!p) return;
+  setNum('m-cost-per-kg', p.cost);
+  // Сохраняем название товара в скрытое поле
+  document.getElementById('m-product-name').value = p.name;
+  calcQty();
+}
+
+function calcQty() {
+  const qty        = getNum('m-qty');
+  const costPerKg  = getNum('m-cost-per-kg');
+  const pricePerKg = getNum('m-price-per-kg');
+  if (qty > 0 && costPerKg > 0)  setNum('m-cost',  qty * costPerKg);
+  if (qty > 0 && pricePerKg > 0) setNum('m-price', qty * pricePerKg);
+  calcModal();
+}
 function showLoading(msg) { showToast(msg || '⏳ Загрузка...'); }
 function hideLoading() { document.getElementById('toast').classList.remove('show'); }
 function fmt(n) { return Math.round(n).toLocaleString('ru-RU') + ' сум'; }
@@ -687,9 +1090,10 @@ function showPage(id) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
   document.getElementById(id).classList.add('active');
-  const idx = ['page-deals','page-fixed','page-settings'].indexOf(id);
+  const idx = ['page-deals','page-reports','page-fixed','page-settings'].indexOf(id);
   document.querySelectorAll('.nav-btn')[idx].classList.add('active');
   if (id === 'page-deals') renderDealsPage();
+  if (id === 'page-reports') renderReportsPage();
   if (id === 'page-fixed') renderFixedPage();
   if (id === 'page-settings') renderSettingsPage();
 }
@@ -736,7 +1140,70 @@ function renderMonthBar(containerId, onSelect) {
   bar.appendChild(monthRow);
 }
 
-// ─── ПРОГРЕССИВНАЯ ДОЛЯ КОМАНДЫ В СВЕРХМАРЖЕ ─────────────────────────────────
+// ─── РАСЧЁТ СДЕЛКИ (предварительный — постоянные через резерв %) ─────────────
+function calcDeal(cost, price, fixedPerDeal, varTotal, settings, remainingInvest) {
+  const taxRate      = (settings.taxRate    || 15) / 100;
+  const reservePct   = (settings.reservePct || 15) / 100;
+  const basePrice    = cost * 1.30;
+  const actualMargin    = price - cost;
+  const actualMarginPct = cost > 0 ? (actualMargin / cost) * 100 : 0;
+
+  // Налог с фактической маржи
+  const taxAmount      = Math.max(0, actualMargin * taxRate);
+  const marginAfterTax = Math.max(0, actualMargin - taxAmount);
+
+  // Переменные расходы
+  const afterVar = Math.max(0, marginAfterTax - varTotal);
+
+  // Резерв на постоянные расходы (% от маржи после налога и переменных)
+  const reserve  = afterVar * reservePct;
+  const netMargin = Math.max(0, afterVar - reserve);
+
+  // Базовая чистая маржа при 30% наценке (та же логика с резервом)
+  const baseGross      = cost * 0.30;
+  const baseTax        = baseGross * taxRate;
+  const baseAfterVar   = Math.max(0, baseGross - baseTax - varTotal);
+  const baseReserve    = baseAfterVar * reservePct;
+  const baseNetMargin  = Math.max(0, baseAfterVar - baseReserve);
+
+  // Сверхмаржа
+  const hasSuperMargin = netMargin > baseNetMargin;
+  const superMargin    = Math.max(0, netMargin - baseNetMargin);
+  const teamSuperPct_  = superTeamPct(actualMarginPct);
+  const coSuperPct_    = 1 - teamSuperPct_;
+
+  // Возврат инвестиций
+  const invRate     = settings.invPct / 100;
+  const totalRemain = Math.max(0, remainingInvest);
+  const invBase     = Math.min(baseNetMargin * invRate, netMargin > 0 ? totalRemain * baseNetMargin / netMargin : 0);
+  const invSuper    = Math.min(superMargin   * invRate, netMargin > 0 ? totalRemain * superMargin   / netMargin : 0);
+  const invDeduct   = invBase + invSuper;
+
+  const baseAfterInv  = Math.max(0, baseNetMargin - invBase);
+  const superAfterInv = Math.max(0, superMargin   - invSuper);
+
+  const teamBase  = baseAfterInv * 0.20;
+  const coBase    = baseAfterInv * 0.80;
+  const teamSuper = superAfterInv * teamSuperPct_;
+  const coSuper   = superAfterInv * coSuperPct_;
+
+  const teamTotal = teamBase + teamSuper;
+  const coTotal   = coBase   + coSuper;
+  const bonusBase = baseAfterInv + superAfterInv;
+
+  const dirBonus  = teamTotal * (settings.pDir  / 100);
+  const mgrBonus  = teamTotal * (settings.pMgr  / 100);
+  const techBonus = teamTotal * (settings.pTech / 100);
+
+  return { basePrice, actualMargin, actualMarginPct, taxAmount, taxRate,
+    marginAfterTax, varTotal, reserve, reservePct, netMargin,
+    baseNetMargin, superMargin, hasSuperMargin,
+    teamSuperPct: teamSuperPct_, coSuperPct: coSuperPct_,
+    invDeduct, bonusBase,
+    teamBase, coBase, teamSuper, coSuper,
+    teamTotal, coTotal, dirBonus, mgrBonus, techBonus,
+    isPreliminary: true };
+}
 // Наценка к себестоимости:
 //   до 40%   → команде 50%
 //   40–55%   → команде 60%
@@ -752,140 +1219,97 @@ function superTeamLabel(pct) {
   return '50% (наценка до 40%)';
 }
 
-// ─── РАСЧЁТ СДЕЛКИ (предварительный — без постоянных расходов) ───────────────
-function calcDeal(cost, price, fixedPerDeal, varTotal, settings, remainingInvest) {
-  const taxRate    = (settings.taxRate || 15) / 100;
-  const basePrice  = cost * 1.30;
-  const actualMargin    = price - cost;
-  const actualMarginPct = cost > 0 ? (actualMargin / cost) * 100 : 0;
-
-  const taxAmount      = Math.max(0, actualMargin * taxRate);
-  const marginAfterTax = Math.max(0, actualMargin - taxAmount);
-
-  // Чистая маржа (после налога, переменных и постоянных расходов)
-  const netMargin = Math.max(0, marginAfterTax - varTotal - fixedPerDeal);
-
-  // Базовая чистая маржа при 30%
-  const baseGross     = cost * 0.30;
-  const baseTax       = baseGross * taxRate;
-  const baseNetMargin = Math.max(0, baseGross - baseTax - varTotal - fixedPerDeal);
-
-  // Сверхмаржа
-  const hasSuperMargin = netMargin > baseNetMargin;
-  const superMargin    = Math.max(0, netMargin - baseNetMargin);
-
-  // Прогрессивная доля команды в сверхмарже
-  const teamSuperPct = superTeamPct(actualMarginPct);
-  const coSuperPct   = 1 - teamSuperPct;
-
-  // Возврат инвестиций применяется отдельно к базовой и сверхмарже
-  const invRate     = settings.invPct / 100;
-  const totalRemain = Math.max(0, remainingInvest);
-  const invBase     = Math.min(baseNetMargin * invRate, netMargin > 0 ? totalRemain * baseNetMargin / netMargin : 0);
-  const invSuper    = Math.min(superMargin   * invRate, netMargin > 0 ? totalRemain * superMargin   / netMargin : 0);
-  const invDeduct   = invBase + invSuper;
-
-  const baseAfterInv  = Math.max(0, baseNetMargin - invBase);
-  const superAfterInv = Math.max(0, superMargin   - invSuper);
-
-  // Базовая: 80% компании / 20% команде
-  const teamBase = baseAfterInv * 0.20;
-  const coBase   = baseAfterInv * 0.80;
-
-  // Сверхмаржа: прогрессивно
-  const teamSuper = superAfterInv * teamSuperPct;
-  const coSuper   = superAfterInv * coSuperPct;
-
-  const teamTotal = teamBase + teamSuper;
-  const coTotal   = coBase   + coSuper;
-  const bonusBase = baseAfterInv + superAfterInv;
-
-  const dirBonus  = teamTotal * (settings.pDir  / 100);
-  const mgrBonus  = teamTotal * (settings.pMgr  / 100);
-  const techBonus = teamTotal * (settings.pTech / 100);
-
-  return { basePrice, actualMargin, actualMarginPct, taxAmount, taxRate,
-    marginAfterTax, netMargin, baseNetMargin, superMargin, hasSuperMargin,
-    teamSuperPct, coSuperPct,
-    invDeduct, bonusBase,
-    teamBase, coBase, teamSuper, coSuper,
-    teamTotal, coTotal, dirBonus, mgrBonus, techBonus,
-    isPreliminary: true };
-}
-
 // ─── ФИНАЛЬНЫЙ РАСЧЁТ МЕСЯЦА (при закрытии) ──────────────────────────────────
 async function calcMonthFinal(year, month) {
   const settings   = await loadSettings();
   const deals      = await loadDeals(year, month);
   const fixed      = await loadFixed(year, month);
   const totalFixed = fixed.items.reduce((a,b) => a+b, 0);
-  const taxRate    = (settings.taxRate || 15) / 100;
+  const taxRate    = (settings.taxRate    || 15) / 100;
+  const reservePct = (settings.reservePct || 15) / 100;
   const invRate    = settings.invPct / 100;
 
-  // Суммарные величины по всем сделкам (с прогрессивной сверхмаржой по каждой сделке)
-  let totalMarginAfterTax = 0;
-  let totalVarExpenses    = 0;
+  // Считаем по всем сделкам
+  let totalReserve        = 0; // накопленный резерв за месяц
+  let totalMarginAfterVar = 0; // маржа после налога и переменных
   let baseNetTotal        = 0;
-  let weightedSuperTeam   = 0; // взвешенная доля команды в сверхмарже
+  let weightedSuperTeam   = 0;
 
   deals.forEach(d => {
     const margin = Math.max(0, d.price - d.cost);
     const tax    = margin * taxRate;
-    const net    = Math.max(0, margin - tax);
-    totalMarginAfterTax += net;
-    totalVarExpenses    += (d.varTotal || 0);
-    const bg  = d.cost * 0.30;
-    const bt  = bg * taxRate;
-    baseNetTotal += Math.max(0, bg - bt - (d.varTotal || 0));
-    // Прогрессивная доля по наценке каждой сделки
+    const afterTax = Math.max(0, margin - tax);
+    const afterVar = Math.max(0, afterTax - (d.varTotal || 0));
+    const reserve  = afterVar * reservePct;
+    totalReserve        += reserve;
+    totalMarginAfterVar += afterVar;
+
+    // Base net for super margin calc
+    const bg = d.cost * 0.30;
+    const bt = bg * taxRate;
+    const bav = Math.max(0, bg - bt - (d.varTotal || 0));
+    const br  = bav * reservePct;
+    baseNetTotal += Math.max(0, bav - br);
+
+    // Weighted super team pct
     const markupPct = d.cost > 0 ? (margin / d.cost) * 100 : 0;
-    const dealSuperNet = Math.max(0, net - (d.varTotal||0) - Math.max(0, bg - bt - (d.varTotal||0)));
-    weightedSuperTeam += dealSuperNet * superTeamPct(markupPct);
+    const dealNet = Math.max(0, afterVar - reserve);
+    const dealBase = Math.max(0, bav - br);
+    const dealSuper = Math.max(0, dealNet - dealBase);
+    weightedSuperTeam += dealSuper * superTeamPct(markupPct);
   });
 
-  // Чистая маржа месяца
-  const netMonthMargin = totalMarginAfterTax - totalVarExpenses - totalFixed;
-  const uncovered      = Math.max(0, -netMonthMargin);
-  const netPositive    = Math.max(0, netMonthMargin);
+  // Суммарная чистая маржа через резерв
+  const totalNetViaReserve = Math.max(0, totalMarginAfterVar - totalMarginAfterVar * reservePct);
 
-  // Базовая и сверхмаржа на уровне месяца
-  const baseNetAfterFixed = Math.max(0, baseNetTotal - totalFixed);
-  const hasSuperMargin    = netPositive > baseNetAfterFixed;
-  const superMargin       = Math.max(0, netPositive - baseNetAfterFixed);
-  const baseMargin        = Math.min(netPositive, baseNetAfterFixed);
+  // Сравниваем резерв с реальными расходами
+  const reserveSurplus = totalReserve - totalFixed; // >0 — остаток возвращается в бонус, <0 — недостача
 
-  // Возврат инвестиций — отдельно с базовой и сверхмаржи
+  // Чистая база для распределения = netViaReserve + surplus (если положительный)
+  // Если reserveSurplus > 0 — добавляем к бонусной базе
+  // Если reserveSurplus < 0 — это дефицит, покрывается компанией (инвестиции)
+  const uncovered = Math.max(0, -reserveSurplus);
+  const surplus   = Math.max(0, reserveSurplus);
+
+  // Базовая и сверхмаржа
+  const hasSuperMargin     = totalNetViaReserve > baseNetTotal;
+  const superMargin        = Math.max(0, totalNetViaReserve - baseNetTotal);
+  const baseMargin         = Math.min(totalNetViaReserve, baseNetTotal);
+  const effectiveSuperTeam = superMargin > 0 ? Math.min(0.70, weightedSuperTeam / superMargin) : 0.50;
+
+  // Возврат инвестиций
   const totalReturnedAll = (await totalReturnedFromDeals()) + (settings.returnedManual || 0);
   const remainingInvest  = Math.max(0, settings.invest - totalReturnedAll);
-  const invBase          = Math.min(baseMargin  * invRate, netPositive > 0 ? remainingInvest * baseMargin  / netPositive : 0);
-  const invSuper         = Math.min(superMargin * invRate, netPositive > 0 ? remainingInvest * superMargin / netPositive : 0);
-  const invDeduct        = invBase + invSuper;
+  const invBase  = Math.min(baseMargin  * invRate, remainingInvest * (totalNetViaReserve > 0 ? baseMargin / totalNetViaReserve : 0));
+  const invSuper = Math.min(superMargin * invRate, remainingInvest * (totalNetViaReserve > 0 ? superMargin / totalNetViaReserve : 0));
+  const invDeduct = invBase + invSuper;
 
   const baseAfterInv  = Math.max(0, baseMargin  - invBase);
   const superAfterInv = Math.max(0, superMargin - invSuper);
 
-  // Прогрессивная доля: если есть сверхмаржа — используем взвешенную ставку по сделкам
-  const effectiveSuperTeamPct = superMargin > 0 ? Math.min(0.70, weightedSuperTeam / superMargin) : 0.50;
-  const effectiveSuperCoPct   = 1 - effectiveSuperTeamPct;
+  // Базовое распределение 80/20
+  const teamBase  = baseAfterInv * 0.20;
+  const coBase    = baseAfterInv * 0.80;
+  const teamSuper = superAfterInv * effectiveSuperTeam;
+  const coSuper   = superAfterInv * (1 - effectiveSuperTeam);
 
-  const teamBase  = baseAfterInv  * 0.20;
-  const coBase    = baseAfterInv  * 0.80;
-  const teamSuper = superAfterInv * effectiveSuperTeamPct;
-  const coSuper   = superAfterInv * effectiveSuperCoPct;
-  const teamTotal = teamBase + teamSuper;
-  const coTotal   = coBase   + coSuper;
+  // Остаток резерва возвращается сотрудникам по той же схеме 80/20
+  const surplusTeam = surplus * 0.20;
+  const surplusCo   = surplus * 0.80;
 
+  const teamTotal = teamBase + teamSuper + surplusTeam;
+  const coTotal   = coBase   + coSuper   + surplusCo;
   const dirBonus  = teamTotal * (settings.pDir  / 100);
   const mgrBonus  = teamTotal * (settings.pMgr  / 100);
   const techBonus = teamTotal * (settings.pTech / 100);
 
   return {
-    totalAfterVarAndTax: totalMarginAfterTax - totalVarExpenses,
-    totalFixed, netMonthMargin, uncovered, netPositive,
-    baseMargin, superMargin, hasSuperMargin,
-    invDeduct, invBase, invSuper,
-    baseAfterInv, superAfterInv,
+    totalMarginAfterVar, totalReserve, totalFixed,
+    reserveSurplus, surplus, uncovered,
+    totalNetViaReserve, baseMargin, superMargin, hasSuperMargin,
+    invDeduct, baseAfterInv, superAfterInv,
     teamBase, coBase, teamSuper, coSuper,
+    surplusTeam, surplusCo,
     teamTotal, coTotal, dirBonus, mgrBonus, techBonus,
     dealCount: deals.length
   };
@@ -893,8 +1317,6 @@ async function calcMonthFinal(year, month) {
 // ─── СТРАНИЦА ПРОДАЖИ ─────────────────────────────────────────────────────────
 async function renderDealsPage() {
   renderMonthBar('month-bar', renderDealsPage);
-  subscribeToDeals(currentYear, currentMonth);
-  subscribeToFixed(currentYear, currentMonth);
   showLoading('⏳ Загрузка данных...');
   try {
     renderCloseMonthBanner();
@@ -902,32 +1324,47 @@ async function renderDealsPage() {
     const deals = await loadDeals(currentYear, currentMonth);
     const fixed = await loadFixed(currentYear, currentMonth);
   const fixedPerDeal = fixed.items.reduce((a,b)=>a+b,0) / fixed.deals;
-  const totalReturnedAll = (await totalReturnedFromDeals()) + (settings.returnedManual || 0);
-  let remainingInvest = Math.max(0, settings.invest - totalReturnedAll);
 
-  let totalBonus = 0, totalInv = 0, totalCo = 0;
+  // totalReturnedFromDeals() суммирует invDeduct из ВСЕХ сделок в базе,
+  // включая текущий месяц. Чтобы не считать дважды — вычитаем сохранённый
+  // invDeduct текущего месяца, а потом прибавим пересчитанный.
+  const totalReturnedFromDB  = (await totalReturnedFromDeals()) + (settings.returnedManual || 0);
+  const currentMonthSavedInv = deals.reduce((s, d) => s + (d.invDeduct || 0), 0);
+  const prevMonthsReturned   = totalReturnedFromDB - currentMonthSavedInv;
+  let remainingInvest = Math.max(0, settings.invest - prevMonthsReturned);
+
+  let totalBonus = 0, totalInv = 0, totalCo = 0, totalRevenue = 0, totalCost = 0;
   const rows = [];
   deals.forEach(d => {
     const r = calcDeal(d.cost, d.price, fixedPerDeal, d.varTotal, settings, remainingInvest);
     remainingInvest = Math.max(0, remainingInvest - r.invDeduct);
-    totalBonus += r.teamTotal;
-    totalInv   += r.invDeduct;
-    totalCo    += r.coTotal;
+    totalBonus   += r.teamTotal;
+    totalInv     += r.invDeduct;
+    totalCo      += r.coTotal;
+    totalRevenue += d.price;
+    totalCost    += d.cost;
     rows.push({ d, r });
   });
 
-  document.getElementById('st-count').textContent = deals.length;
-  document.getElementById('st-bonus').textContent = fmtM(totalBonus) + ' млн';
-  document.getElementById('st-inv').textContent = fmtM(totalInv) + ' млн';
-  document.getElementById('st-co').textContent = fmtM(totalCo) + ' млн';
-
-  const totalReturnedUpToNow = totalReturnedAll + totalInv;
+  // Корректный итог: предыдущие месяцы + пересчитанный текущий (без двойного счёта)
+  const totalReturnedUpToNow = prevMonthsReturned + totalInv;
+  const totalReturnedAll     = totalReturnedUpToNow; // для совместимости ниже
   const pct = settings.invest > 0 ? Math.min(100, (totalReturnedUpToNow / settings.invest) * 100) : 0;
   document.getElementById('inv-progress-lbl').textContent = fmtM(totalReturnedUpToNow) + ' / ' + fmtM(settings.invest) + ' млн';
   document.getElementById('inv-progress-bar').style.width = pct.toFixed(1) + '%';
   document.getElementById('inv-progress-note').textContent = pct >= 100
     ? '✓ Инвестиции полностью возвращены!'
     : pct.toFixed(1) + '% возвращено. Остаток: ' + fmtM(Math.max(0, settings.invest - totalReturnedUpToNow)) + ' млн сум.';
+
+  // Обновляем карточки статистики
+  const totalQty = deals.reduce((s, d) => s + (d.qty || 0), 0);
+  document.getElementById('st-count').textContent  = deals.length;
+  document.getElementById('st-revenue').textContent = fmtM(totalRevenue) + ' млн';
+  document.getElementById('st-bonus').textContent   = fmtM(totalBonus) + ' млн';
+  const invEl = document.getElementById('st-inv');
+  const coEl  = document.getElementById('st-co');
+  if (invEl) invEl.textContent = fmtM(totalInv) + ' млн';
+  if (coEl)  coEl.textContent  = fmtM(totalCo)  + ' млн';
 
   const tbody = document.getElementById('deals-tbody');
   tbody.innerHTML = '';
@@ -947,7 +1384,12 @@ async function renderDealsPage() {
         : `<span style="color:var(--amber);font-weight:600">${fmt(r.teamTotal)}</span> <span class="badge badge-amber" style="font-size:10px">предв.</span>`;
       tr.innerHTML = `
         <td>${d.date || '—'}</td>
-        <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${d.client || '—'}</td>
+        <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+          ${d.productName ? `<div style="font-size:12px;font-weight:500;color:var(--text)">${d.productName}</div>` : ''}
+          ${d.client ? `<div style="font-size:11px;color:var(--text2)">${d.client}</div>` : (d.productName ? '' : '—')}
+        </td>
+        <td class="td-num">${d.qty ? fmt(d.qty) + ' кг' : '—'}</td>
+        <td class="td-num" style="color:var(--text2)">${d.pricePerKg ? fmt(d.pricePerKg) : '—'}</td>
         <td class="td-num">${fmt(d.price)}</td>
         <td class="td-num" style="color:var(--text2)">${fmt(d.cost)}</td>
         <td class="td-num"><span class="badge ${marginClass}">${fmtPct(r.actualMarginPct)}</span></td>
@@ -955,12 +1397,28 @@ async function renderDealsPage() {
         <td>${isClosed ? '<span class="badge badge-green">финал</span>' : (r.hasSuperMargin ? '<span class="badge badge-green">сверхмаржа</span>' : '<span class="badge badge-blue">базовая</span>')}</td>
         <td class="td-actions">
           <button class="btn btn-sm" onclick="viewDeal(${i})" style="margin-right:4px">Детали</button>
-          ${currentRole === 'admin' ? `<button class="btn btn-sm" onclick="openDealModal(${i})" style="margin-right:4px">✏︎</button>` : ''}
+          <button class="btn btn-sm" onclick="openDealModal(${i})" style="margin-right:4px">✏︎</button>
           ${currentRole === 'admin' ? `<button class="btn btn-sm btn-danger" onclick="deleteDeal(${i})">✕</button>` : ''}
         </td>
       `;
       tbody.appendChild(tr);
     });
+    // Итоговая строка
+    const existingFoot = document.getElementById('deals-tfoot');
+    if (existingFoot) existingFoot.remove();
+    const tfoot = document.createElement('tfoot');
+    tfoot.id = 'deals-tfoot';
+    tfoot.innerHTML = `<tr style="background:var(--surface2);border-top:2px solid var(--border)">
+      <td colspan="2" style="padding:10px 12px;font-size:13px;font-weight:600;color:var(--text2)">Итого за месяц</td>
+      <td class="td-num" style="font-weight:600;color:var(--blue)">${totalQty > 0 ? fmt(totalQty) + ' кг' : '—'}</td>
+      <td class="td-num" style="color:var(--text2)">—</td>
+      <td class="td-num" style="font-weight:600">${fmtM(totalRevenue)} млн</td>
+      <td class="td-num" style="color:var(--text2)">${fmtM(deals.reduce((s,d)=>s+d.cost,0))} млн</td>
+      <td class="td-num">—</td>
+      <td class="td-num" style="font-weight:600;color:var(--green)">${fmtM(totalBonus)} млн</td>
+      <td colspan="2"></td>
+    </tr>`;
+    document.getElementById('deals-table').appendChild(tfoot);
   }
   } catch(e) {
     showToast('Ошибка загрузки: ' + e.message);
@@ -1024,18 +1482,17 @@ function buildWaterfallHTML(r, d, settings, fixedPerDeal) {
       <div class="wf-row"><div class="wf-label">Закупочная стоимость</div><div class="wf-val">${fmt(d.cost)}</div></div>
       <div class="wf-row"><div class="wf-label">Базовая цена (себест. × 1.30)</div><div class="wf-val plus">${fmt(r.basePrice)}</div></div>
       <div class="wf-row"><div class="wf-label">Фактическая цена продажи</div><div class="wf-val">${fmt(d.price)}</div></div>
-      <div class="wf-row"><div class="wf-label">Фактическая маржа <span class="badge ${r.actualMarginPct>25?'badge-green':'badge-blue'}">${fmtPct(r.actualMarginPct)}</span></div><div class="wf-val">${fmt(r.actualMargin)}</div></div>
+      <div class="wf-row"><div class="wf-label">Фактическая маржа <span class="badge ${r.actualMarginPct>30?'badge-green':'badge-blue'}">${fmtPct(r.actualMarginPct)}</span></div><div class="wf-val">${fmt(r.actualMargin)}</div></div>
       <div class="wf-row" style="border-left:3px solid var(--red);padding-left:9px"><div class="wf-label" style="color:var(--red)">— налог на доход (${Math.round(r.taxRate*100)}%)</div><div class="wf-val minus">−${fmt(r.taxAmount)}</div></div>
-      <div class="wf-row wf-total"><div class="wf-label">Маржа после налога</div><div class="wf-val">${fmt(r.marginAfterTax)}</div></div>
-      <div class="wf-row"><div class="wf-label">— постоянные расходы (норматив)</div><div class="wf-val minus">−${fmt(fixedPerDeal)}</div></div>
-      <div class="wf-row"><div class="wf-label">— переменные расходы</div><div class="wf-val minus">−${fmt(varTotal)}</div></div>
-      <div class="wf-row wf-total"><div class="wf-label">Чистая маржа</div><div class="wf-val blue">${fmt(r.netMargin)}</div></div>
+      <div class="wf-row"><div class="wf-label" style="color:var(--amber)">— переменные расходы</div><div class="wf-val minus">−${fmt(varTotal)}</div></div>
+      <div class="wf-row" style="border-left:3px solid var(--amber);padding-left:9px"><div class="wf-label" style="color:var(--amber)">— резерв на пост. расходы (${Math.round(r.reservePct*100)}%)</div><div class="wf-val minus">−${fmt(r.reserve)}</div></div>
+      <div class="wf-row wf-total"><div class="wf-label">Чистая маржа (предв.)</div><div class="wf-val blue">${fmt(r.netMargin)}</div></div>
       ${isAdmin ? `<div class="wf-row wf-inv"><div class="wf-label" style="color:var(--amber)">— возврат инвестиций (${settings.invPct}%)</div><div class="wf-val amber">−${fmt(r.invDeduct)}</div></div>` : ''}
       <div class="wf-row wf-total"><div class="wf-label">База для бонусов</div><div class="wf-val blue">${fmt(r.bonusBase)}</div></div>
       <div class="wf-row"><div class="wf-label">Базовый бонус команде (20%)</div><div class="wf-val plus">${fmt(r.teamBase)}</div></div>
       ${isAdmin ? `<div class="wf-row"><div class="wf-label">Доля компании (80%)</div><div class="wf-val">${fmt(r.coBase)}</div></div>` : ''}
       ${superHtml}
-      <div class="wf-row wf-total"><div class="wf-label">Итого бонус команде</div><div class="wf-val blue">${fmt(r.teamTotal)}</div></div>
+      <div class="wf-row wf-total"><div class="wf-label">Предварительный бонус команде</div><div class="wf-val blue">${fmt(r.teamTotal)}</div></div>
     </div>
     ${teamHtml}
     <div class="result-formula">
@@ -1083,12 +1540,18 @@ let editingIdx = -1;
 async function openDealModal(idx = -1) {
   editingIdx = idx;
   document.getElementById('modal-title').textContent = idx >= 0 ? 'Редактировать сделку' : 'Новая сделка';
+  await fillProductDropdown();
+  document.getElementById('m-product').value = '';
   if (idx >= 0) {
     const deals = await loadDeals(currentYear, currentMonth);
     const d = deals[idx];
     document.getElementById('m-date').value = d.date || '';
     document.getElementById('m-client').value = d.client || '';
-    setNum('m-cost', d.cost);
+    document.getElementById('m-product-name').value = d.productName || '';
+    setNum('m-qty',         d.qty        || 0);
+    setNum('m-cost-per-kg', d.costPerKg  || 0);
+    setNum('m-price-per-kg',d.pricePerKg || 0);
+    setNum('m-cost',  d.cost);
     setNum('m-price', d.price);
     ['mv1','mv2','mv3','mv4','mv5','mv6','mv7','mv8'].forEach((id,i) => {
       setNum(id, (d.varItems && d.varItems[i]) || 0);
@@ -1097,8 +1560,12 @@ async function openDealModal(idx = -1) {
   } else {
     document.getElementById('m-date').value = today();
     document.getElementById('m-client').value = '';
-    setNum('m-cost', 1000000);
-    setNum('m-price', 1400000);
+    document.getElementById('m-product-name').value = '';
+    setNum('m-qty', 0);
+    setNum('m-cost-per-kg', 0);
+    setNum('m-price-per-kg', 0);
+    setNum('m-cost', 0);
+    setNum('m-price', 0);
     ['mv1','mv2','mv3','mv4','mv5','mv6','mv7','mv8'].forEach(id => {
       document.getElementById(id).value = '';
     });
@@ -1116,6 +1583,33 @@ async function openDealModal(idx = -1) {
     chevron.style.transform = '';
   }
   updateVarBadge();
+  // Для менеджера — только переменные расходы доступны для редактирования
+  const isAdmin = currentRole === 'admin';
+  const lockStyle = 'background:var(--surface2);color:var(--text2);pointer-events:none;opacity:0.7';
+  ['m-date','m-client','m-product','m-qty','m-cost-per-kg','m-price-per-kg','m-cost','m-price'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!isAdmin) {
+      el.setAttribute('style', (el.getAttribute('style')||'') + ';' + lockStyle);
+      el.disabled = true;
+    } else {
+      el.disabled = false;
+      el.removeAttribute('readonly');
+    }
+  });
+  document.getElementById('m-note').disabled = !isAdmin;
+  if (!isAdmin) {
+    document.getElementById('modal-title').textContent = idx >= 0 ? 'Редактировать расходы по сделке' : 'Новая сделка';
+  }
+
+  const hint = document.getElementById('mv-manager-hint');
+  if (hint) hint.style.display = isAdmin ? 'none' : 'block';
+  // Для менеджера автоматически раскрываем блок расходов
+  if (!isAdmin) {
+    document.getElementById('mv-body').style.display = 'block';
+    document.getElementById('mv-chevron').style.transform = 'rotate(180deg)';
+  }
+
   calcModal();
   document.getElementById('deal-modal').classList.add('open');
 }
@@ -1167,7 +1661,11 @@ async function saveDeal() {
   const deal = {
     date: document.getElementById('m-date').value,
     client: document.getElementById('m-client').value.trim(),
+    productName: document.getElementById('m-product-name').value.trim(),
     cost, price,
+    qty:        getNum('m-qty'),
+    costPerKg:  getNum('m-cost-per-kg'),
+    pricePerKg: getNum('m-price-per-kg'),
     varItems,
     varTotal: varItems.reduce((a,b)=>a+b,0),
     note: document.getElementById('m-note').value.trim(),
@@ -1188,6 +1686,10 @@ async function saveDeal() {
     if (editingIdx >= 0) deals[editingIdx] = deal;
     else deals.push(deal);
     await saveDealsData(currentYear, currentMonth, deals);
+    // Отправляем Telegram уведомление (только для новых сделок)
+    if (editingIdx < 0) {
+      sendTelegramNotification(deal, r, settings); // fire-and-forget
+    }
     closeDealModal();
     await renderDealsPage();
     showToast(editingIdx >= 0 ? 'Сделка обновлена ✓' : 'Сделка сохранена ✓');
@@ -1199,10 +1701,211 @@ async function saveDeal() {
   }
 }
 
+// ─── СТРАНИЦА ОТЧЁТЫ ──────────────────────────────────────────────────────────
+let _charts = {};
+
+function getMonthsList(periodVal) {
+  const now = { y: currentYear, m: currentMonth };
+  const all = [];
+  for (let y = START_YEAR; y <= now.y + 1; y++) {
+    for (let m = 0; m < 12; m++) {
+      if (y > now.y || (y === now.y && m > now.m)) continue;
+      if (y < START_YEAR || (y === START_YEAR && m < 8)) continue;
+      all.push({ y, m });
+    }
+  }
+  if (periodVal === 'all') return all;
+  const n = parseInt(periodVal, 10);
+  return all.slice(-n);
+}
+
+async function renderReportsPage() {
+  const periodVal = document.getElementById('rep-period').value;
+  const months = getMonthsList(periodVal);
+  const settings = await loadSettings();
+
+  let allDeals = []; // { y, m, deal, r }
+  let monthlyData = []; // per month aggregates
+
+  const fixedCache = {};
+  let runningRemainingInvest = settings.invest; // will recompute properly below
+
+  // Precompute total returned overall for accurate per-deal calc
+  const totalReturnedAll = await totalReturnedFromDeals();
+  let remainingInvestGlobal = Math.max(0, settings.invest - (settings.returnedManual||0) - totalReturnedAll + totalReturnedAll); 
+  // Actually we need to walk chronologically; simpler: just use stored invDeduct on each deal for charts.
+
+  for (const { y, m } of months) {
+    const deals = await loadDeals(y, m);
+    const fixed = await loadFixed(y, m);
+    fixedCache[`${y}_${m}`] = fixed;
+    const closure = await loadClosure(y, m);
+
+    let mRevenue=0, mCost=0, mBonus=0, mInv=0, mDir=0, mMgr=0, mTech=0, mDealCount=deals.length;
+
+    deals.forEach(d => {
+      mRevenue += d.price;
+      mCost    += d.cost;
+      if (closure && d.monthClosed) {
+        mBonus += d.finalBonus || 0;
+        mDir   += d.finalDir   || 0;
+        mMgr   += d.finalMgr   || 0;
+        mTech  += d.finalTech  || 0;
+      } else {
+        // approximate using stored invDeduct + preliminary calc proportion
+        mBonus += 0; // will be filled via prelim calc below if not closed
+      }
+      mInv += d.invDeduct || 0;
+      allDeals.push({ y, m, deal: d });
+    });
+
+    // If month isn't closed yet, estimate prelim bonuses for display
+    if (!closure && deals.length > 0) {
+      const fpd = fixed.items.reduce((a,b)=>a+b,0) / fixed.deals;
+      let rem = Math.max(0, settings.invest - totalReturnedAll - (settings.returnedManual||0));
+      deals.forEach(d => {
+        const r = calcDeal(d.cost, d.price, fpd, d.varTotal, settings, rem);
+        mBonus += r.teamTotal;
+        mDir   += r.dirBonus;
+        mMgr   += r.mgrBonus;
+        mTech  += r.techBonus;
+      });
+    }
+
+    monthlyData.push({
+      y, m, label: MONTHS[m].slice(0,3) + ' ' + String(y).slice(2),
+      revenue: mRevenue, cost: mCost, bonus: mBonus, inv: mInv,
+      dir: mDir, mgr: mMgr, tech: mTech,
+      dealCount: mDealCount,
+      plannedDeals: fixed.deals,
+      closed: !!closure
+    });
+  }
+
+  // ── СВОДНАЯ СТАТИСТИКА ──
+  const totalDeals   = monthlyData.reduce((s,m)=>s+m.dealCount,0);
+  const totalRevenue = monthlyData.reduce((s,m)=>s+m.revenue,0);
+  const totalBonus   = monthlyData.reduce((s,m)=>s+m.bonus,0);
+  const totalInvRet  = monthlyData.reduce((s,m)=>s+m.inv,0);
+  document.getElementById('rep-deals-count').textContent = totalDeals;
+  document.getElementById('rep-revenue').textContent = fmtM(totalRevenue) + ' млн';
+  document.getElementById('rep-bonus').textContent = fmtM(totalBonus) + ' млн';
+  document.getElementById('rep-inv').textContent = fmtM(totalInvRet) + ' млн';
+  // Остаток инвестиций — считаем по всем данным (не только за период)
+  const totalRetAll = await totalReturnedFromDeals();
+  const totalReturnedGlobal = totalRetAll + (settings.returnedManual || 0);
+  const remainGlobal = Math.max(0, settings.invest - totalReturnedGlobal);
+  const pctReturned  = settings.invest > 0 ? Math.min(100, totalReturnedGlobal / settings.invest * 100) : 0;
+  const remainEl = document.getElementById('rep-inv-remain');
+  remainEl.textContent = fmtM(remainGlobal) + ' млн';
+  remainEl.style.color = remainGlobal <= 0 ? 'var(--green)' : 'var(--red)';
+  document.getElementById('rep-inv-pct').textContent = pctReturned.toFixed(1) + '%';
+  document.getElementById('rep-inv-pct').style.color = pctReturned >= 100 ? 'var(--green)' : pctReturned >= 50 ? 'var(--amber)' : 'var(--red)';
+
+  // ── ГРАФИК 1: ДИНАМИКА ВОЗВРАТА ИНВЕСТИЦИЙ ──
+  let cum = (settings.returnedManual || 0);
+  const cumReturned = monthlyData.map(m => { cum += m.inv; return cum; });
+  const investLine = monthlyData.map(() => settings.invest);
+
+  renderChart('chart-invest', 'line', {
+    labels: monthlyData.map(m => m.label),
+    datasets: [
+      { label: 'Возвращено (накопительно)', data: cumReturned, borderColor: '#854F0B', backgroundColor: 'rgba(133,79,11,0.1)', fill: true, tension: 0.3 },
+      { label: 'Всего инвестиций', data: investLine, borderColor: '#993C1D', borderDash: [6,4], pointRadius: 0, fill: false }
+    ]
+  });
+
+  // ── ГРАФИК 2: БОНУСЫ ПО СОТРУДНИКАМ ПОМЕСЯЧНО ──
+  renderChart('chart-bonuses', 'bar', {
+    labels: monthlyData.map(m => m.label),
+    datasets: [
+      { label: 'Директор', data: monthlyData.map(m=>m.dir), backgroundColor: '#185FA5' },
+      { label: 'Менеджер', data: monthlyData.map(m=>m.mgr), backgroundColor: '#0F6E56' },
+      { label: 'Техспециалист', data: monthlyData.map(m=>m.tech), backgroundColor: '#854F0B' },
+    ]
+  }, { scales: { x: { stacked: true }, y: { stacked: true } } });
+
+  // ── ГРАФИК 3: ПЛАН VS ФАКТ ──
+  renderChart('chart-plan-fact', 'bar', {
+    labels: monthlyData.map(m => m.label),
+    datasets: [
+      { label: 'План (сделок)', data: monthlyData.map(m=>m.plannedDeals), backgroundColor: '#E2E0D8' },
+      { label: 'Факт (сделок)', data: monthlyData.map(m=>m.dealCount), backgroundColor: '#185FA5' },
+    ]
+  });
+
+  // ── ТОП-10 СДЕЛОК ПО МАРЖЕ ──
+  const dealsWithMargin = allDeals.map(({y,m,deal}) => {
+    const margin = Math.max(0, deal.price - deal.cost);
+    const pct = deal.cost > 0 ? (margin/deal.cost*100) : 0;
+    const bonus = deal.monthClosed ? (deal.finalBonus||0) : null;
+    return { y, m, deal, margin, pct, bonus };
+  }).sort((a,b) => b.margin - a.margin).slice(0, 10);
+
+  const tbody = document.getElementById('rep-top-deals-tbody');
+  const empty = document.getElementById('rep-top-empty');
+  tbody.innerHTML = '';
+  if (dealsWithMargin.length === 0) {
+    empty.style.display = '';
+  } else {
+    empty.style.display = 'none';
+    dealsWithMargin.forEach(({deal, margin, pct, bonus}) => {
+      const tr = document.createElement('tr');
+      const badgeClass = pct > 40 ? 'badge-green' : pct > 30 ? 'badge-blue' : 'badge-amber';
+      tr.innerHTML = `
+        <td>${deal.date || '—'}</td>
+        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${deal.client || '—'}</td>
+        <td class="td-num">${fmt(deal.price)}</td>
+        <td class="td-num" style="color:var(--green);font-weight:600">${fmt(margin)}</td>
+        <td class="td-num"><span class="badge ${badgeClass}">${pct.toFixed(1)}%</span></td>
+        <td class="td-num">${bonus !== null ? fmt(bonus) : '<span style="color:var(--text3)">предв.</span>'}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // ── ИТОГИ ПО СОТРУДНИКАМ ──
+  const totalDir  = monthlyData.reduce((s,m)=>s+m.dir,0);
+  const totalMgr  = monthlyData.reduce((s,m)=>s+m.mgr,0);
+  const totalTech = monthlyData.reduce((s,m)=>s+m.tech,0);
+  document.getElementById('rep-team-totals').innerHTML = `
+    <div class="team-card">
+      <div class="team-avatar" style="background:var(--blue-bg);color:var(--blue-text)">ДИ</div>
+      <div class="team-name">Директор</div>
+      <div class="team-bonus" style="color:var(--blue)">${fmt(totalDir)}</div>
+    </div>
+    <div class="team-card">
+      <div class="team-avatar" style="background:var(--green-bg);color:var(--green-text)">МП</div>
+      <div class="team-name">Менеджер по продажам</div>
+      <div class="team-bonus" style="color:var(--green)">${fmt(totalMgr)}</div>
+    </div>
+    <div class="team-card">
+      <div class="team-avatar" style="background:var(--amber-bg);color:var(--amber-text)">ТС</div>
+      <div class="team-name">Техспециалист</div>
+      <div class="team-bonus" style="color:var(--amber)">${fmt(totalTech)}</div>
+    </div>
+  `;
+}
+
+function renderChart(canvasId, type, data, extraOptions = {}) {
+  const ctx = document.getElementById(canvasId);
+  if (!ctx) return;
+  if (_charts[canvasId]) { _charts[canvasId].destroy(); }
+  _charts[canvasId] = new Chart(ctx, {
+    type,
+    data,
+    options: Object.assign({
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 12 } } },
+      scales: { y: { beginAtZero: true, ticks: { callback: v => (v/1000000).toFixed(1)+'M' } } }
+    }, extraOptions)
+  });
+}
+
 // ─── СТРАНИЦА РАСХОДЫ ─────────────────────────────────────────────────────────
 async function renderFixedPage() {
   renderMonthBar('month-bar-fixed', renderFixedPage);
-  subscribeToFixed(currentYear, currentMonth);
   const data = await loadFixed(currentYear, currentMonth);
   document.getElementById('fx-deals').value = data.deals;
   data.items.forEach((v,i) => { setNum('fx'+(i+1), v); });
@@ -1237,10 +1940,14 @@ async function renderSettingsPage() {
   setNum('s-invest', s.invest);
   document.getElementById('s-inv-pct').value = s.invPct;
   document.getElementById('s-tax-rate').value = s.taxRate || 15;
+  document.getElementById('s-reserve-pct').value = s.reservePct || 15;
   setNum('s-returned-manual', s.returnedManual || 0);
   document.getElementById('s-p-dir').value = s.pDir;
   document.getElementById('s-p-mgr').value = s.pMgr;
   document.getElementById('s-p-tech').value = s.pTech;
+  document.getElementById('s-tg-token').value  = s.tgToken  || '';
+  document.getElementById('s-tg-chatid').value = s.tgChatId || '';
+  await renderProductsList();
 
   // История закрытий
   const MONTHS_RU = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
@@ -1282,6 +1989,13 @@ async function renderSettingsPage() {
   }
 }
 
+async function saveTelegramSettings() {
+  const s = await loadSettings();
+  s.tgToken  = document.getElementById('s-tg-token').value.trim();
+  s.tgChatId = document.getElementById('s-tg-chatid').value.trim();
+  await saveSettingsData(s);
+  showToast('Telegram настройки сохранены ✓');
+}
 async function saveSettings() {
   const pDir  = parseFloat(document.getElementById('s-p-dir').value)||0;
   const pMgr  = parseFloat(document.getElementById('s-p-mgr').value)||0;
@@ -1293,6 +2007,7 @@ async function saveSettings() {
     invest: getNum('s-invest'),
     invPct: parseFloat(document.getElementById('s-inv-pct').value)||30,
     taxRate: parseFloat(document.getElementById('s-tax-rate').value)||15,
+    reservePct: parseFloat(document.getElementById('s-reserve-pct').value)||15,
     returnedManual: getNum('s-returned-manual'),
     pDir, pMgr, pTech
   });
@@ -1333,10 +2048,13 @@ async function openCloseMonth() {
       </div>
       <div class="confirm-box">
         <div class="cb-row"><span>Сделок за месяц</span><span>${closure.dealCount} шт.</span></div>
-        <div class="cb-row"><span>Суммарная маржа (после налога и перем. расходов)</span><span>${fmt(closure.totalAfterVarAndTax)}</span></div>
-        <div class="cb-row"><span>— постоянные расходы месяца</span><span style="color:var(--red)">−${fmt(closure.totalFixed)}</span></div>
-        <div class="cb-row"><span>Чистая маржа месяца</span><span style="color:${closure.netMonthMargin>=0?'var(--blue)':'var(--red)'};font-weight:600">${fmt(closure.netMonthMargin)}</span></div>
-        <div class="cb-row"><span>Добавлено к инвестициям</span><span style="color:var(--amber)">${fmt(closure.uncovered)}</span></div>
+        <div class="cb-row"><span>Накопленный резерв на расходы</span><span style="color:var(--amber)">${fmt(closure.totalReserve)}</span></div>
+        <div class="cb-row"><span>Реальные постоянные расходы</span><span style="color:var(--red)">−${fmt(closure.totalFixed)}</span></div>
+        <div class="cb-row"><span>${closure.reserveSurplus >= 0 ? 'Остаток резерва → в бонус сотрудникам' : 'Дефицит → к инвестициям'}</span>
+          <span style="color:${closure.reserveSurplus>=0?'var(--green)':'var(--red)'};font-weight:600">
+            ${closure.reserveSurplus>=0 ? '+'+fmt(closure.surplus) : '−'+fmt(closure.uncovered)}
+          </span>
+        </div>
         <div class="cb-row" style="font-weight:600"><span>Финальный бонус команде</span><span style="color:var(--green)">${fmt(closure.teamTotal)}</span></div>
         <div class="cb-row"><span>↳ Директор</span><span style="color:var(--blue)">${fmt(closure.dirBonus)}</span></div>
         <div class="cb-row"><span>↳ Менеджер</span><span style="color:var(--green)">${fmt(closure.mgrBonus)}</span></div>
@@ -1347,28 +2065,31 @@ async function openCloseMonth() {
       <button class="btn" onclick="document.getElementById('close-month-modal').classList.remove('open')">Закрыть</button>`;
   } else {
     const f2 = await calcMonthFinal(currentYear, currentMonth);
-    const covered = f2.netMonthMargin >= 0;
+    const hasSurplus = f2.reserveSurplus >= 0;
     document.getElementById('cm-content').innerHTML = `
       <p style="font-size:13px;color:var(--text2);margin-bottom:16px">
-        Постоянные расходы месяца списываются со всей суммарной маржи. Бонусы пересчитываются финально.
+        Накопленный резерв сравнивается с реальными постоянными расходами.
+        ${hasSurplus ? 'Остаток возвращается сотрудникам.' : 'Дефицит покрывается компанией.'}
       </p>
       <div class="confirm-box">
         <div class="cb-row"><span>Сделок за месяц</span><span>${f2.dealCount} шт.</span></div>
-        <div class="cb-row"><span>Суммарная маржа (после налога и перем. расходов)</span><span style="color:var(--blue)">${fmt(f2.totalAfterVarAndTax)}</span></div>
-        <div class="cb-row"><span>— постоянные расходы месяца</span><span style="color:var(--red)">−${fmt(f2.totalFixed)}</span></div>
-        <div class="cb-row" style="font-weight:600"><span>Чистая маржа месяца</span><span style="color:${covered?'var(--blue)':'var(--red)'}">${fmt(f2.netMonthMargin)}</span></div>
-        ${covered
-          ? `<div class="cb-row"><span>— возврат инвестиций</span><span style="color:var(--amber)">−${fmt(f2.invDeduct)}</span></div>
-             <div class="cb-row"><span>База для бонусов</span><span>${fmt(f2.bonusBase)}</span></div>
-             ${f2.hasSuperMargin ? '<div class="cb-row"><span>Сверхмаржа</span><span style="color:var(--blue)">'+fmt(f2.superMargin)+'</span></div>' : ''}
-             <div class="cb-row" style="font-weight:600;font-size:14px"><span>Финальный бонус команде</span><span style="color:var(--green)">${fmt(f2.teamTotal)}</span></div>
-             <div class="cb-row"><span>↳ Директор</span><span style="color:var(--blue)">${fmt(f2.dirBonus)}</span></div>
-             <div class="cb-row"><span>↳ Менеджер</span><span style="color:var(--green)">${fmt(f2.mgrBonus)}</span></div>
-             <div class="cb-row"><span>↳ Техспециалист</span><span style="color:var(--amber)">${fmt(f2.techBonus)}</span></div>`
-          : '<div class="cb-row"><span>Непокрытые расходы → к инвестициям</span><span style="color:var(--red);font-weight:600">+'+fmt(f2.uncovered)+'</span></div><div class="cb-row" style="font-weight:600"><span>Финальный бонус команде</span><span style="color:var(--text2)">0 сум</span></div>'}
+        <div class="cb-row"><span>Накопленный резерв (${Math.round((f2.totalReserve/Math.max(1,f2.totalMarginAfterVar))*100)}% от маржи)</span><span style="color:var(--amber)">${fmt(f2.totalReserve)}</span></div>
+        <div class="cb-row"><span>Реальные постоянные расходы</span><span style="color:var(--red)">−${fmt(f2.totalFixed)}</span></div>
+        <div class="cb-row" style="font-weight:600"><span>${hasSurplus ? '✓ Остаток резерва → в бонус' : '✗ Дефицит → к инвестициям'}</span>
+          <span style="color:${hasSurplus?'var(--green)':'var(--red)'};font-weight:600">
+            ${hasSurplus ? '+'+fmt(f2.surplus) : '−'+fmt(f2.uncovered)}
+          </span>
+        </div>
+        <div class="cb-row"><span>— возврат инвестиций</span><span style="color:var(--amber)">−${fmt(f2.invDeduct)}</span></div>
+        ${f2.hasSuperMargin ? `<div class="cb-row"><span>Сверхмаржа</span><span style="color:var(--blue)">${fmt(f2.superMargin)}</span></div>` : ''}
+        ${f2.surplusTeam > 0 ? `<div class="cb-row"><span>Доп. бонус из остатка резерва</span><span style="color:var(--green)">+${fmt(f2.surplusTeam)}</span></div>` : ''}
+        <div class="cb-row" style="font-weight:600;font-size:14px"><span>Финальный бонус команде</span><span style="color:var(--green)">${fmt(f2.teamTotal)}</span></div>
+        <div class="cb-row"><span>↳ Директор</span><span style="color:var(--blue)">${fmt(f2.dirBonus)}</span></div>
+        <div class="cb-row"><span>↳ Менеджер</span><span style="color:var(--green)">${fmt(f2.mgrBonus)}</span></div>
+        <div class="cb-row"><span>↳ Техспециалист</span><span style="color:var(--amber)">${fmt(f2.techBonus)}</span></div>
       </div>
       <div style="font-size:12px;background:var(--amber-bg);color:var(--amber-text);border-radius:var(--radius-sm);padding:10px 12px;margin-top:8px">
-        ⚠ Предварительные бонусы в журнале будут заменены финальными суммами после закрытия.
+        ⚠ После закрытия предварительные бонусы заменятся финальными.
       </div>`;
     document.getElementById('cm-buttons').innerHTML = `
       <button class="btn btn-primary" onclick="confirmCloseMonth()">Подтвердить закрытие месяца</button>
@@ -1526,18 +2247,22 @@ async function enterApp(role) {
 
 function applyRole(role) {
   const isAdmin = role === 'admin';
-  // Навигация
-  document.getElementById('nav-fixed').classList.toggle('hidden', !isAdmin);
+  // Навигация — только Настройки скрыты от менеджера
   document.getElementById('nav-settings').classList.toggle('hidden', !isAdmin);
   // Бейдж
   const badge = document.getElementById('role-badge');
   badge.textContent = isAdmin ? 'Администратор' : 'Менеджер';
   badge.className = 'role-badge ' + (isAdmin ? 'admin' : 'manager');
-  // Скрываем admin-only блоки
+  // Скрываем admin-only блоки (инвестиции, доходы компании, настройки, закрытие месяца)
   document.querySelectorAll('.admin-only').forEach(el => {
     el.classList.toggle('hidden', !isAdmin);
   });
-  // Для менеджера скрываем invDeduct в деталях сделки — обрабатывается в buildWaterfallHTML
+  // Поля ввода расходов — доступны всем
+  document.querySelectorAll('#page-fixed input').forEach(el => {
+    el.readOnly = false;
+    el.style.background = '';
+    el.style.color = '';
+  });
 }
 
 function logout() {
@@ -1549,7 +2274,6 @@ function logout() {
   document.getElementById('role-admin-btn').classList.remove('selected');
   document.getElementById('role-manager-btn').classList.remove('selected');
   document.getElementById('login-overlay').style.display = 'flex';
-setSyncStatus(false);
 }
 
 // Смена PIN — вызывается из настроек
@@ -1564,57 +2288,11 @@ async function changePinPrompt(role) {
   showToast('PIN ' + label + ' изменён ✓');
 }
 
-
-// ─── SYNC STATUS ───────────────────────────────────────────────────────────────
-function setSyncStatus(active) {
-  const el = document.getElementById('sync-status');
-  if (active) {
-    el.classList.add('active');
-    el.textContent = '✓ синхро';
-  } else {
-    el.classList.remove('active');
-    el.textContent = '🔄 синхро';
-  }
-}
-
-// ─── REALTIME: подпись на изменения СДЕЛОК ────────────────────────────────────
-async function subscribeToDeals(year, month) {
-  const key = `deals_${year}_${month}`;
-  if (_subscriptions[key]) return;
-  const sub = db.from('deals').on('*', payload => {
-    console.log('[REALTIME] Deals updated');
-    delete _cache[key];
-    setSyncStatus(true);
-    setTimeout(() => setSyncStatus(false), 1000);
-    if (currentYear === year && currentMonth === month) {
-      renderDealsPage();
-    }
-  }).subscribe();
-  _subscriptions[key] = sub;
-}
-
-// ─── REALTIME: подпись на изменения РАСХОДОВ ────────────────────────────────────
-async function subscribeToFixed(year, month) {
-  const key = `fixed_${year}_${month}`;
-  if (_subscriptions[key]) return;
-  const sub = db.from('fixed_costs').on('*', payload => {
-    console.log('[REALTIME] Fixed costs updated');
-    delete _cache[key];
-    setSyncStatus(true);
-    setTimeout(() => setSyncStatus(false), 1000);
-    if (currentYear === year && currentMonth === month) {
-      renderFixedPage();
-    }
-  }).subscribe();
-  _subscriptions[key] = sub;
-}
-
-
-// ─── ИНИЦИАЛИЗАЦИЯ
 // ─── ИНИЦИАЛИЗАЦИЯ ────────────────────────────────────────────────────────────
 // Показываем экран входа
 document.getElementById('login-overlay').style.display = 'flex';
-setSyncStatus(false);
 </script>
+</body>
+</html>
 </body>
 </html>
